@@ -103,48 +103,19 @@ impl cosmic::Application for AppModel {
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
-        let icon_str = match self.mode {
-            Mode::Work => "🍅",
-            Mode::Break | Mode::LongBreak => "☕",
-        };
+        let svg_data = generate_panel_svg(
+            self.config.show_time_only,
+            self.mode,
+            self.status,
+            self.time_left_secs,
+        );
 
-        let mins = if self.time_left_secs == 0 {
-            0
-        } else {
-            (self.time_left_secs + 59) / 60
-        };
-        let time_str = format!("{}m", mins);
+        let icon_handle = widget::icon::from_svg_bytes(svg_data.into_bytes()).symbolic(false);
 
-        let badge_class = if self.status == TimerStatus::Running {
-            theme::Container::Primary
-        } else {
-            theme::Container::Card
-        };
-
-        let badge_container = if self.config.show_time_only {
-            // Strictly Time Only (e.g. 25m, 5m) - perfectly centered
-            let time_widget = widget::text(time_str).size(13);
-
-            widget::container(time_widget)
-                .padding([2, 8])
-                .align_x(Alignment::Center)
-                .align_y(Alignment::Center)
-                .class(badge_class)
-        } else {
-            // Strictly Icon Only (🍅 for Work, ☕ for Break) - perfectly centered
-            let icon_widget = widget::text(icon_str).size(14);
-
-            widget::container(icon_widget)
-                .padding([2, 7])
-                .align_x(Alignment::Center)
-                .align_y(Alignment::Center)
-                .class(badge_class)
-        };
-
-        widget::button::custom(badge_container)
+        self.core
+            .applet
+            .icon_button_from_handle(icon_handle)
             .on_press(Message::TogglePopup)
-            .class(theme::Button::AppletIcon)
-            .padding([2, 3])
             .into()
     }
 
@@ -429,5 +400,78 @@ impl AppModel {
         if let Some(ref handler) = self.config_handler {
             _ = self.config.write_entry(handler);
         }
+    }
+}
+
+fn generate_panel_svg(
+    show_time_only: bool,
+    mode: Mode,
+    status: TimerStatus,
+    time_left_secs: u32,
+) -> String {
+    let mins = if time_left_secs == 0 {
+        0
+    } else {
+        (time_left_secs + 59) / 60
+    };
+
+    if show_time_only {
+        let text = format!("{mins}m");
+        let (bg_fill, border_stroke, text_color) = match (mode, status) {
+            (Mode::Work, TimerStatus::Running) => {
+                ("rgba(235, 77, 75, 0.40)", "#ff6b6b", "#ffffff")
+            }
+            (Mode::Work, TimerStatus::Paused) => {
+                ("rgba(250, 179, 135, 0.25)", "#fab387", "#fab387")
+            }
+            (Mode::Work, TimerStatus::Stopped) => {
+                ("rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)", "rgba(255, 255, 255, 0.85)")
+            }
+            (Mode::Break | Mode::LongBreak, TimerStatus::Running) => {
+                ("rgba(64, 192, 87, 0.40)", "#51cf66", "#ffffff")
+            }
+            (Mode::Break | Mode::LongBreak, TimerStatus::Paused) => {
+                ("rgba(250, 179, 135, 0.25)", "#fab387", "#fab387")
+            }
+            (Mode::Break | Mode::LongBreak, TimerStatus::Stopped) => {
+                ("rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)", "rgba(255, 255, 255, 0.85)")
+            }
+        };
+
+        format!(
+            r#"<svg viewBox="0 0 38 24" width="38" height="24" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1.5" y="2" width="35" height="20" rx="5" ry="5" fill="{bg_fill}" stroke="{border_stroke}" stroke-width="1.2" />
+                <text x="19" y="15.8" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="12" fill="{text_color}" text-anchor="middle">{text}</text>
+            </svg>"#
+        )
+    } else {
+        // Icon Only Mode
+        let (icon_symbol, bg_fill, border_stroke) = match (mode, status) {
+            (Mode::Work, TimerStatus::Running) => {
+                ("🍅", "rgba(235, 77, 75, 0.40)", "#ff6b6b")
+            }
+            (Mode::Work, TimerStatus::Paused) => {
+                ("🍅", "rgba(250, 179, 135, 0.25)", "#fab387")
+            }
+            (Mode::Work, TimerStatus::Stopped) => {
+                ("🍅", "rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)")
+            }
+            (Mode::Break | Mode::LongBreak, TimerStatus::Running) => {
+                ("☕", "rgba(64, 192, 87, 0.40)", "#51cf66")
+            }
+            (Mode::Break | Mode::LongBreak, TimerStatus::Paused) => {
+                ("☕", "rgba(250, 179, 135, 0.25)", "#fab387")
+            }
+            (Mode::Break | Mode::LongBreak, TimerStatus::Stopped) => {
+                ("☕", "rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)")
+            }
+        };
+
+        format!(
+            r#"<svg viewBox="0 0 28 24" width="28" height="24" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1.5" y="2" width="25" height="20" rx="5" ry="5" fill="{bg_fill}" stroke="{border_stroke}" stroke-width="1.2" />
+                <text x="14" y="16.5" font-size="12" text-anchor="middle">{icon_symbol}</text>
+            </svg>"#
+        )
     }
 }
