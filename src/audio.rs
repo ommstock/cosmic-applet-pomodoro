@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::f32::consts::PI;
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,7 +32,6 @@ impl AudioPlayer {
         self.playing.store(true, Ordering::SeqCst);
         let playing_flag = Arc::clone(&self.playing);
 
-        // aplay with PipeWire ALSA integration plays raw PCM stream flawlessly
         let child_res = Command::new("aplay")
             .args(["-q", "-r", "44100", "-c", "2", "-f", "S16_LE", "-"])
             .stdin(Stdio::piped())
@@ -44,37 +44,76 @@ impl AudioPlayer {
             self.child = Some(child);
 
             thread::spawn(move || {
-                let mut last_l = 0.0f32;
-                let mut last_r = 0.0f32;
-                // Pleasant audible volume curve (smooth soothing pink noise)
-                let vol = (volume_percent.max(5) as f32 / 100.0) * 0.35;
+                let sample_rate = 44100.0f32;
+                let vol = (volume_percent.max(5) as f32 / 100.0) * 0.28;
 
-                let mut rng_state: u32 = 0x87654321;
+                // Frequencies for soothing Theta (6 Hz difference) & Alpha (10 Hz) Binaural Drone
+                let freq_l1 = 174.0f32; // Solfeggio 174Hz (deep relaxation)
+                let freq_r1 = 180.0f32; // 6Hz Theta beat for mental recovery
+
+                let freq_l2 = 87.0f32;  // Warm Sub-harmonic
+                let freq_r2 = 90.0f32;  // 3Hz Delta beat
+
+                let freq_l3 = 261.6f32; // Middle C harmonic (ethereal layer)
+                let freq_r3 = 267.6f32;
+
+                let mut phase_l1 = 0.0f32;
+                let mut phase_r1 = 0.0f32;
+                let mut phase_l2 = 0.0f32;
+                let mut phase_r2 = 0.0f32;
+                let mut phase_l3 = 0.0f32;
+                let mut phase_r3 = 0.0f32;
+                let mut phase_lfo = 0.0f32;
+
+                let mut last_noise = 0.0f32;
+                let mut rng: u32 = 0x9e3779b9;
                 let mut buffer = [0u8; 4096];
 
                 while playing_flag.load(Ordering::Relaxed) {
                     if let Some(ref mut pipe) = stdin {
                         for chunk in buffer.chunks_exact_mut(4) {
-                            // Fast Xorshift PRNG for uniform noise
-                            rng_state ^= rng_state << 13;
-                            rng_state ^= rng_state >> 17;
-                            rng_state ^= rng_state << 5;
-                            let raw_l = ((rng_state as i32) as f32) / (i32::MAX as f32);
+                            // Phase increments
+                            phase_l1 += (2.0 * PI * freq_l1) / sample_rate;
+                            phase_r1 += (2.0 * PI * freq_r1) / sample_rate;
+                            phase_l2 += (2.0 * PI * freq_l2) / sample_rate;
+                            phase_r2 += (2.0 * PI * freq_r2) / sample_rate;
+                            phase_l3 += (2.0 * PI * freq_l3) / sample_rate;
+                            phase_r3 += (2.0 * PI * freq_r3) / sample_rate;
+                            phase_lfo += (2.0 * PI * 0.12) / sample_rate; // 8.3s slow organic breathing cycle
 
-                            rng_state ^= rng_state << 13;
-                            rng_state ^= rng_state >> 17;
-                            rng_state ^= rng_state << 5;
-                            let raw_r = ((rng_state as i32) as f32) / (i32::MAX as f32);
+                            if phase_l1 > 2.0 * PI { phase_l1 -= 2.0 * PI; }
+                            if phase_r1 > 2.0 * PI { phase_r1 -= 2.0 * PI; }
+                            if phase_l2 > 2.0 * PI { phase_l2 -= 2.0 * PI; }
+                            if phase_r2 > 2.0 * PI { phase_r2 -= 2.0 * PI; }
+                            if phase_l3 > 2.0 * PI { phase_l3 -= 2.0 * PI; }
+                            if phase_r3 > 2.0 * PI { phase_r3 -= 2.0 * PI; }
+                            if phase_lfo > 2.0 * PI { phase_lfo -= 2.0 * PI; }
 
-                            // Brownian / Pink low-pass smoothing (warm soothing ocean/rain breeze)
-                            last_l = (last_l * 0.93) + (raw_l * 0.07);
-                            last_r = (last_r * 0.93) + (raw_r * 0.07);
+                            // Slow atmospheric breathing swell
+                            let swell = 0.80 + 0.20 * phase_lfo.sin();
 
-                            let sample_l = ((last_l * vol).clamp(-1.0, 1.0) * 32767.0) as i16;
-                            let sample_r = ((last_r * vol).clamp(-1.0, 1.0) * 32767.0) as i16;
+                            // Micro soft-air background texture (3%)
+                            rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+                            let noise_raw = ((rng as i32) as f32) / (i32::MAX as f32);
+                            last_noise = (last_noise * 0.96) + (noise_raw * 0.04);
 
-                            let bytes_l = sample_l.to_le_bytes();
-                            let bytes_r = sample_r.to_le_bytes();
+                            // Synthesize Left channel
+                            let wave_l = (phase_l1.sin() * 0.45)
+                                + (phase_l2.sin() * 0.35)
+                                + (phase_l3.sin() * 0.15)
+                                + (last_noise * 0.05);
+
+                            // Synthesize Right channel (with binaural offset for brainwave entrainment)
+                            let wave_r = (phase_r1.sin() * 0.45)
+                                + (phase_r2.sin() * 0.35)
+                                + (phase_r3.sin() * 0.15)
+                                + (last_noise * 0.05);
+
+                            let final_l = ((wave_l * swell * vol).clamp(-1.0, 1.0) * 32767.0) as i16;
+                            let final_r = ((wave_r * swell * vol).clamp(-1.0, 1.0) * 32767.0) as i16;
+
+                            let bytes_l = final_l.to_le_bytes();
+                            let bytes_r = final_r.to_le_bytes();
 
                             chunk[0] = bytes_l[0];
                             chunk[1] = bytes_l[1];
