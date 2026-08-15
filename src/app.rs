@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::fl;
 use cosmic::cosmic_config::{self, CosmicConfigEntry};
 use cosmic::iced::platform_specific::shell::wayland::commands::popup::{destroy_popup, get_popup};
-use cosmic::iced::{futures, window::Id, Alignment, Limits, Subscription};
+use cosmic::iced::{futures, window::Id, Alignment, Length, Limits, Subscription};
 use cosmic::prelude::*;
 use cosmic::theme;
 use cosmic::widget;
@@ -106,13 +106,32 @@ impl cosmic::Application for AppModel {
         let secs = self.time_left_secs % 60;
         let time_str = format!("{:02}:{:02}", mins, secs);
 
-        let svg_data = generate_panel_svg(&time_str, self.mode, self.status);
-        let icon_handle = widget::icon::from_svg_bytes(svg_data.into_bytes()).symbolic(false);
+        let icon_str = match self.mode {
+            Mode::Work => "🍅",
+            Mode::Break | Mode::LongBreak => "☕",
+        };
 
-        self.core
-            .applet
-            .icon_button_from_handle(icon_handle)
+        let icon_widget = widget::text(icon_str).size(13);
+        let time_widget = widget::text(time_str).size(13);
+
+        let row = widget::Row::new()
+            .spacing(5)
+            .align_y(Alignment::Center)
+            .push(icon_widget)
+            .push(time_widget);
+
+        let badge = widget::container(row)
+            .padding([2, 7])
+            .class(if self.status == TimerStatus::Running {
+                theme::Container::Primary
+            } else {
+                theme::Container::Card
+            });
+
+        widget::button::custom(badge)
             .on_press(Message::TogglePopup)
+            .class(theme::Button::AppletIcon)
+            .padding([2, 4])
             .into()
     }
 
@@ -128,14 +147,14 @@ impl cosmic::Application for AppModel {
             Mode::LongBreak => fl!("mode-long-break"),
         };
 
-        let mode_badge = widget::container(widget::text(mode_text).size(14))
-            .padding([4, 12])
+        let mode_badge = widget::container(widget::text(mode_text).size(13))
+            .padding([3, 12])
             .class(match self.mode {
                 Mode::Work => theme::Container::Primary,
                 Mode::Break | Mode::LongBreak => theme::Container::Card,
             });
 
-        let timer_text = widget::text(time_display).size(36);
+        let timer_text = widget::text(time_display).size(34);
 
         let counter_text = widget::text(fl!("completed-cycles", count = self.completed_pomodoros))
             .size(12);
@@ -147,7 +166,7 @@ impl cosmic::Application for AppModel {
             TimerStatus::Stopped => {
                 let start_btn = widget::button::suggested(fl!("start"))
                     .on_press(Message::StartTimer)
-                    .padding([6, 16]);
+                    .padding([6, 20]);
                 controls_row = controls_row.push(start_btn);
             }
             TimerStatus::Running => {
@@ -175,13 +194,18 @@ impl cosmic::Application for AppModel {
             }
         }
 
-        let main_card = widget::Column::new()
+        let main_card_column = widget::Column::new()
             .spacing(10)
             .align_x(Alignment::Center)
             .push(mode_badge)
             .push(timer_text)
             .push(controls_row)
             .push(counter_text);
+
+        let centered_card = widget::container(main_card_column)
+            .width(Length::Fill)
+            .align_x(Alignment::Center)
+            .padding([8, 12]);
 
         // Audio & Settings Section
         let noise_toggle = widget::settings::item(
@@ -205,8 +229,11 @@ impl cosmic::Application for AppModel {
             .add(test_sound_item);
 
         let content = widget::Column::new()
-            .spacing(14)
-            .push(main_card)
+            .spacing(12)
+            .width(Length::Fill)
+            .padding([4, 6])
+            .push(centered_card)
+            .push(widget::divider::horizontal::default())
             .push(audio_section);
 
         self.core.applet.popup_container(content).into()
@@ -342,9 +369,9 @@ impl cosmic::Application for AppModel {
                         None,
                     );
                     popup_settings.positioner.size_limits = Limits::NONE
-                        .max_width(340.0)
-                        .min_width(280.0)
-                        .min_height(200.0)
+                        .max_width(360.0)
+                        .min_width(300.0)
+                        .min_height(220.0)
                         .max_height(600.0);
                     get_popup(popup_settings)
                 }
@@ -369,23 +396,4 @@ impl AppModel {
             _ = self.config.write_entry(handler);
         }
     }
-}
-
-fn generate_panel_svg(time_str: &str, mode: Mode, status: TimerStatus) -> String {
-    let (icon_symbol, pill_fill, pill_stroke, text_fill) = match (mode, status) {
-        (Mode::Work, TimerStatus::Running) => ("🍅", "rgba(235, 77, 75, 0.25)", "#ff6b6b", "#ffffff"),
-        (Mode::Work, TimerStatus::Paused) => ("🍅", "rgba(249, 226, 175, 0.2)", "#f9e2af", "#f9e2af"),
-        (Mode::Work, TimerStatus::Stopped) => ("🍅", "rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)", "rgba(255, 255, 255, 0.7)"),
-        (Mode::Break | Mode::LongBreak, TimerStatus::Running) => ("☕", "rgba(81, 207, 102, 0.25)", "#51cf66", "#ffffff"),
-        (Mode::Break | Mode::LongBreak, TimerStatus::Paused) => ("☕", "rgba(249, 226, 175, 0.2)", "#f9e2af", "#f9e2af"),
-        (Mode::Break | Mode::LongBreak, TimerStatus::Stopped) => ("☕", "rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)", "rgba(255, 255, 255, 0.7)"),
-    };
-
-    format!(
-        r#"<svg viewBox="0 0 68 28" width="68" height="28" xmlns="http://www.w3.org/2000/svg">
-            <rect x="2" y="2" width="64" height="24" rx="6" ry="6" fill="{pill_fill}" stroke="{pill_stroke}" stroke-width="1.2" />
-            <text x="12" y="17.5" font-size="13">{icon_symbol}</text>
-            <text x="42" y="18" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="12.5" fill="{text_fill}" text-anchor="middle">{time_str}</text>
-        </svg>"#
-    )
 }
