@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Pomodoro Applet
+Comment=Minimalist Pomodoro timer with ambient white noise for the COSMIC Desktop
+Type=Application
+Icon=com.system76.CosmicAppletPomodoro
+Exec=/home/ti/.local/bin/cosmic-applet-pomodoro
+Terminal=false
+StartupNotify=true
+Categories=COSMIC
+Keywords=COSMIC;Pomodoro;Timer;Focus;Productivity;WhiteNoise;
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
+MimeType=
