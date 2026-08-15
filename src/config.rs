@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::audio::SoundProfile;
 use cosmic::cosmic_config::{self, cosmic_config_derive::CosmicConfigEntry, CosmicConfigEntry};
 use serde::{Deserialize, Serialize};
 
@@ -12,8 +13,10 @@ pub struct Config {
     pub break_duration_mins: u32,
     #[serde(default = "default_long_break_duration")]
     pub long_break_duration_mins: u32,
-    #[serde(default = "default_true")]
-    pub white_noise_on_break: bool,
+    #[serde(default = "default_work_sound")]
+    pub work_sound: SoundProfile,
+    #[serde(default = "default_break_sound")]
+    pub break_sound: SoundProfile,
     #[serde(default = "default_volume")]
     pub volume_percent: u8,
     #[serde(default = "default_false")]
@@ -32,8 +35,12 @@ fn default_long_break_duration() -> u32 {
     15
 }
 
-fn default_true() -> bool {
-    true
+fn default_work_sound() -> SoundProfile {
+    SoundProfile::None
+}
+
+fn default_break_sound() -> SoundProfile {
+    SoundProfile::BinauralTheta
 }
 
 fn default_false() -> bool {
@@ -41,7 +48,7 @@ fn default_false() -> bool {
 }
 
 fn default_volume() -> u8 {
-    20
+    40
 }
 
 impl Default for Config {
@@ -50,8 +57,9 @@ impl Default for Config {
             work_duration_mins: 25,
             break_duration_mins: 5,
             long_break_duration_mins: 15,
-            white_noise_on_break: true,
-            volume_percent: 20,
+            work_sound: SoundProfile::None,
+            break_sound: SoundProfile::BinauralTheta,
+            volume_percent: 40,
             show_time_only: false,
         }
     }

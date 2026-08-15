@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::audio::AudioPlayer;
+use crate::audio::{AudioPlayer, SoundProfile};
 use crate::config::Config;
 use crate::fl;
 use cosmic::cosmic_config::{self, CosmicConfigEntry};
@@ -49,7 +49,8 @@ pub enum Message {
     ResumeTimer,
     ResetTimer,
     SkipPhase,
-    ToggleWhiteNoiseOnBreak(bool),
+    SelectWorkSound(usize),
+    SelectBreakSound(usize),
     ToggleTestSound,
     ToggleShowTimeOnly(bool),
     UpdateConfig(Config),
@@ -201,25 +202,36 @@ impl cosmic::Application for AppModel {
             .title(fl!("panel-display"))
             .add(show_time_toggle);
 
-        // Audio Section
-        let noise_toggle = widget::settings::item(
-            fl!("white-noise-on-break"),
-            widget::toggler(self.config.white_noise_on_break).on_toggle(Message::ToggleWhiteNoiseOnBreak),
+        // Sound Selection Dropdowns
+        let work_sound_dropdown = widget::dropdown(
+            &SoundProfile::ALL_NAMES,
+            Some(self.config.work_sound.to_index()),
+            Message::SelectWorkSound,
         );
 
+        let break_sound_dropdown = widget::dropdown(
+            &SoundProfile::ALL_NAMES,
+            Some(self.config.break_sound.to_index()),
+            Message::SelectBreakSound,
+        );
+
+        let work_sound_item = widget::settings::item(fl!("work-sound-label"), work_sound_dropdown);
+        let break_sound_item = widget::settings::item(fl!("break-sound-label"), break_sound_dropdown);
+
         let test_audio_btn = widget::button::standard(if self.test_sound_playing {
-            "⏹ Stop Noise"
+            "⏹ Stop Test"
         } else {
-            "▶ Test Noise"
+            "▶ Test Audio"
         })
         .on_press(Message::ToggleTestSound)
-        .padding([4, 10]);
+        .padding([4, 12]);
 
         let test_sound_item = widget::settings::item(fl!("test-sound"), test_audio_btn);
 
         let audio_section = widget::settings::section()
             .title(fl!("ambient-noise"))
-            .add(noise_toggle)
+            .add(work_sound_item)
+            .add(break_sound_item)
             .add(test_sound_item);
 
         let content = widget::Column::new()
@@ -276,15 +288,14 @@ impl cosmic::Application for AppModel {
                                     self.time_left_secs = self.config.break_duration_mins * 60;
                                 }
 
-                                // Auto-start white noise on break if enabled
-                                if self.config.white_noise_on_break {
-                                    self.audio.start(self.config.volume_percent);
-                                }
+                                // Play configured break sound
+                                self.audio.start(self.config.break_sound, self.config.volume_percent);
                             }
                             Mode::Break | Mode::LongBreak => {
                                 self.mode = Mode::Work;
                                 self.time_left_secs = self.config.work_duration_mins * 60;
-                                self.audio.stop();
+                                // Play configured work sound
+                                self.audio.start(self.config.work_sound, self.config.volume_percent);
                             }
                         }
                     }
@@ -292,21 +303,23 @@ impl cosmic::Application for AppModel {
             }
             Message::StartTimer => {
                 self.status = TimerStatus::Running;
-                if self.mode != Mode::Work && self.config.white_noise_on_break {
-                    self.audio.start(self.config.volume_percent);
-                }
+                let sound = match self.mode {
+                    Mode::Work => self.config.work_sound,
+                    Mode::Break | Mode::LongBreak => self.config.break_sound,
+                };
+                self.audio.start(sound, self.config.volume_percent);
             }
             Message::PauseTimer => {
                 self.status = TimerStatus::Paused;
-                if self.mode != Mode::Work {
-                    self.audio.stop();
-                }
+                self.audio.stop();
             }
             Message::ResumeTimer => {
                 self.status = TimerStatus::Running;
-                if self.mode != Mode::Work && self.config.white_noise_on_break {
-                    self.audio.start(self.config.volume_percent);
-                }
+                let sound = match self.mode {
+                    Mode::Work => self.config.work_sound,
+                    Mode::Break | Mode::LongBreak => self.config.break_sound,
+                };
+                self.audio.start(sound, self.config.volume_percent);
             }
             Message::ResetTimer => {
                 self.status = TimerStatus::Stopped;
@@ -324,23 +337,30 @@ impl cosmic::Application for AppModel {
                     Mode::Work => {
                         self.mode = Mode::Break;
                         self.time_left_secs = self.config.break_duration_mins * 60;
-                        if self.config.white_noise_on_break {
-                            self.audio.start(self.config.volume_percent);
+                        if self.status == TimerStatus::Running {
+                            self.audio.start(self.config.break_sound, self.config.volume_percent);
                         }
                     }
                     Mode::Break | Mode::LongBreak => {
                         self.mode = Mode::Work;
                         self.time_left_secs = self.config.work_duration_mins * 60;
+                        if self.status == TimerStatus::Running {
+                            self.audio.start(self.config.work_sound, self.config.volume_percent);
+                        }
                     }
                 }
             }
-            Message::ToggleWhiteNoiseOnBreak(enabled) => {
-                self.config.white_noise_on_break = enabled;
-                if !enabled {
-                    self.audio.stop();
-                    self.test_sound_playing = false;
-                } else if self.mode != Mode::Work && self.status == TimerStatus::Running {
-                    self.audio.start(self.config.volume_percent);
+            Message::SelectWorkSound(index) => {
+                self.config.work_sound = SoundProfile::from_index(index);
+                if self.status == TimerStatus::Running && self.mode == Mode::Work {
+                    self.audio.start(self.config.work_sound, self.config.volume_percent);
+                }
+                self.save_config();
+            }
+            Message::SelectBreakSound(index) => {
+                self.config.break_sound = SoundProfile::from_index(index);
+                if self.status == TimerStatus::Running && self.mode != Mode::Work {
+                    self.audio.start(self.config.break_sound, self.config.volume_percent);
                 }
                 self.save_config();
             }
@@ -353,7 +373,23 @@ impl cosmic::Application for AppModel {
                     self.audio.stop();
                     self.test_sound_playing = false;
                 } else {
-                    self.audio.start(self.config.volume_percent);
+                    let sound = match self.mode {
+                        Mode::Work => {
+                            if self.config.work_sound != SoundProfile::None {
+                                self.config.work_sound
+                            } else {
+                                SoundProfile::BinauralAlpha
+                            }
+                        }
+                        Mode::Break | Mode::LongBreak => {
+                            if self.config.break_sound != SoundProfile::None {
+                                self.config.break_sound
+                            } else {
+                                SoundProfile::BinauralTheta
+                            }
+                        }
+                    };
+                    self.audio.start(sound, self.config.volume_percent);
                     self.test_sound_playing = true;
                 }
             }
@@ -374,10 +410,10 @@ impl cosmic::Application for AppModel {
                         None,
                     );
                     popup_settings.positioner.size_limits = Limits::NONE
-                        .max_width(360.0)
-                        .min_width(300.0)
-                        .min_height(240.0)
-                        .max_height(650.0);
+                        .max_width(380.0)
+                        .min_width(320.0)
+                        .min_height(280.0)
+                        .max_height(700.0);
                     get_popup(popup_settings)
                 }
             }
