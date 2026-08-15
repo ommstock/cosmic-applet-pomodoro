@@ -104,40 +104,64 @@ impl cosmic::Application for AppModel {
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
-        let mins = self.time_left_secs / 60;
-        let secs = self.time_left_secs % 60;
-        let time_str = format!("{:02}:{:02}", mins, secs);
-
         let icon_str = match self.mode {
             Mode::Work => "🍅",
             Mode::Break | Mode::LongBreak => "☕",
         };
 
-        let mut row = widget::Row::new().spacing(5).align_y(Alignment::Center);
+        // Format in minutes only (e.g. 25m, 5m, 1m)
+        let mins = if self.time_left_secs == 0 {
+            0
+        } else {
+            (self.time_left_secs + 59) / 60
+        };
+        let time_str = format!("{}m", mins);
 
         let show_icon = self.config.show_icon || (!self.config.show_icon && !self.config.show_time);
         let show_time = self.config.show_time;
 
-        if show_icon {
-            row = row.push(widget::text(icon_str).size(if show_time { 13 } else { 15 }));
-        }
+        let badge_class = if self.status == TimerStatus::Running {
+            theme::Container::Primary
+        } else {
+            theme::Container::Card
+        };
 
-        if show_time {
-            row = row.push(widget::text(time_str).size(13));
-        }
+        let badge_container = if show_icon && show_time {
+            let row = widget::Row::new()
+                .spacing(5)
+                .align_y(Alignment::Center)
+                .push(widget::text(icon_str).size(13))
+                .push(widget::text(time_str).size(13));
 
-        let badge = widget::container(row)
-            .padding(if show_time { [2, 7] } else { [2, 5] })
-            .class(if self.status == TimerStatus::Running {
-                theme::Container::Primary
-            } else {
-                theme::Container::Card
-            });
+            widget::container(row)
+                .padding([2, 8])
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .class(badge_class)
+        } else if show_icon {
+            // Icon only - centered
+            let icon_widget = widget::text(icon_str).size(14);
 
-        widget::button::custom(badge)
+            widget::container(icon_widget)
+                .padding([2, 7])
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .class(badge_class)
+        } else {
+            // Time only - centered
+            let time_widget = widget::text(time_str).size(13);
+
+            widget::container(time_widget)
+                .padding([2, 8])
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .class(badge_class)
+        };
+
+        widget::button::custom(badge_container)
             .on_press(Message::TogglePopup)
             .class(theme::Button::AppletIcon)
-            .padding([2, 4])
+            .padding([2, 3])
             .into()
     }
 
