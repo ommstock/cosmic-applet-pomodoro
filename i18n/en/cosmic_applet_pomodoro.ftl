@@ -22,3 +22,6 @@ white-noise-on-break = Ambient noise on break
 white-noise-loop = Ambient noise loop
 test-sound = Test Sound
 volume = Volume
+panel-display = Panel Display
+show-icon = Show icon in panel
+show-time = Show countdown in panel

@@ -16,6 +16,10 @@ pub struct Config {
     pub white_noise_on_break: bool,
     #[serde(default = "default_volume")]
     pub volume_percent: u8,
+    #[serde(default = "default_true")]
+    pub show_icon: bool,
+    #[serde(default = "default_true")]
+    pub show_time: bool,
 }
 
 fn default_work_duration() -> u32 {
@@ -35,7 +39,7 @@ fn default_true() -> bool {
 }
 
 fn default_volume() -> u8 {
-    15
+    20
 }
 
 impl Default for Config {
@@ -45,7 +49,9 @@ impl Default for Config {
             break_duration_mins: 5,
             long_break_duration_mins: 15,
             white_noise_on_break: true,
-            volume_percent: 15,
+            volume_percent: 20,
+            show_icon: true,
+            show_time: true,
         }
     }
 }

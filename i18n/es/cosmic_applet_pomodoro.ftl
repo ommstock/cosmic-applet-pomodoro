@@ -22,3 +22,6 @@ white-noise-on-break = Ruido blanco en descanso
 white-noise-loop = Bucle de ruido blanco
 test-sound = Probar Sonido
 volume = Volumen
+panel-display = Visualización en Barra
+show-icon = Mostrar icono (tomate / café)
+show-time = Mostrar tiempo en la barra

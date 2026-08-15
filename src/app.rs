@@ -51,6 +51,8 @@ pub enum Message {
     SkipPhase,
     ToggleWhiteNoiseOnBreak(bool),
     ToggleTestSound,
+    ToggleShowIcon(bool),
+    ToggleShowTime(bool),
     UpdateConfig(Config),
 }
 
@@ -111,17 +113,21 @@ impl cosmic::Application for AppModel {
             Mode::Break | Mode::LongBreak => "☕",
         };
 
-        let icon_widget = widget::text(icon_str).size(13);
-        let time_widget = widget::text(time_str).size(13);
+        let mut row = widget::Row::new().spacing(5).align_y(Alignment::Center);
 
-        let row = widget::Row::new()
-            .spacing(5)
-            .align_y(Alignment::Center)
-            .push(icon_widget)
-            .push(time_widget);
+        let show_icon = self.config.show_icon || (!self.config.show_icon && !self.config.show_time);
+        let show_time = self.config.show_time;
+
+        if show_icon {
+            row = row.push(widget::text(icon_str).size(if show_time { 13 } else { 15 }));
+        }
+
+        if show_time {
+            row = row.push(widget::text(time_str).size(13));
+        }
 
         let badge = widget::container(row)
-            .padding([2, 7])
+            .padding(if show_time { [2, 7] } else { [2, 5] })
             .class(if self.status == TimerStatus::Running {
                 theme::Container::Primary
             } else {
@@ -207,7 +213,23 @@ impl cosmic::Application for AppModel {
             .align_x(Alignment::Center)
             .padding([8, 12]);
 
-        // Audio & Settings Section
+        // Panel Display Options Section
+        let show_icon_toggle = widget::settings::item(
+            fl!("show-icon"),
+            widget::toggler(self.config.show_icon).on_toggle(Message::ToggleShowIcon),
+        );
+
+        let show_time_toggle = widget::settings::item(
+            fl!("show-time"),
+            widget::toggler(self.config.show_time).on_toggle(Message::ToggleShowTime),
+        );
+
+        let display_section = widget::settings::section()
+            .title(fl!("panel-display"))
+            .add(show_icon_toggle)
+            .add(show_time_toggle);
+
+        // Audio Section
         let noise_toggle = widget::settings::item(
             fl!("white-noise-on-break"),
             widget::toggler(self.config.white_noise_on_break).on_toggle(Message::ToggleWhiteNoiseOnBreak),
@@ -234,6 +256,7 @@ impl cosmic::Application for AppModel {
             .padding([4, 6])
             .push(centered_card)
             .push(widget::divider::horizontal::default())
+            .push(display_section)
             .push(audio_section);
 
         self.core.applet.popup_container(content).into()
@@ -343,6 +366,14 @@ impl cosmic::Application for AppModel {
                 self.config.white_noise_on_break = enabled;
                 self.save_config();
             }
+            Message::ToggleShowIcon(enabled) => {
+                self.config.show_icon = enabled;
+                self.save_config();
+            }
+            Message::ToggleShowTime(enabled) => {
+                self.config.show_time = enabled;
+                self.save_config();
+            }
             Message::ToggleTestSound => {
                 if self.test_sound_playing {
                     self.audio.stop();
@@ -371,8 +402,8 @@ impl cosmic::Application for AppModel {
                     popup_settings.positioner.size_limits = Limits::NONE
                         .max_width(360.0)
                         .min_width(300.0)
-                        .min_height(220.0)
-                        .max_height(600.0);
+                        .min_height(260.0)
+                        .max_height(650.0);
                     get_popup(popup_settings)
                 }
             }
