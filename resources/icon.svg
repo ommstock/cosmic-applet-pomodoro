@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 128 128" width="128" height="128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tomatoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#ff6b6b;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#e03131;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <!-- Background Card -->
+  <rect x="12" y="12" width="104" height="104" rx="28" fill="#1e1e2e" />
+  <!-- Pomodoro Tomato Body -->
+  <circle cx="64" cy="70" r="36" fill="url(#tomatoGrad)" />
+  <!-- Leaf / Stem -->
+  <path d="M 64 34 Q 64 24 74 20 Q 68 28 64 34 Z" fill="#51cf66" />
+  <path d="M 64 34 Q 54 28 46 32 Q 56 36 64 34 Z" fill="#40c057" />
+  <path d="M 64 34 Q 74 28 82 32 Q 72 36 64 34 Z" fill="#40c057" />
+  <!-- Minimalist Timer Notch / Arc -->
+  <circle cx="64" cy="70" r="28" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="3" stroke-dasharray="6, 4" />
+  <path d="M 64 42 A 28 28 0 0 1 92 70" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" />
+  <!-- Play indicator -->
+  <polygon points="61,62 72,70 61,78" fill="#ffffff" />
+</svg>
