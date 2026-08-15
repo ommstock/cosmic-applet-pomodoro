@@ -23,5 +23,4 @@ white-noise-loop = Ambient noise loop
 test-sound = Test Sound
 volume = Volume
 panel-display = Panel Display
-show-icon = Show icon in panel
-show-time = Show countdown in panel
+show-time-mode = Show countdown (25m / 5m) instead of icon

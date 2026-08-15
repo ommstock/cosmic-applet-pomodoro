@@ -51,8 +51,7 @@ pub enum Message {
     SkipPhase,
     ToggleWhiteNoiseOnBreak(bool),
     ToggleTestSound,
-    ToggleShowIcon(bool),
-    ToggleShowTime(bool),
+    ToggleShowTimeOnly(bool),
     UpdateConfig(Config),
 }
 
@@ -109,7 +108,6 @@ impl cosmic::Application for AppModel {
             Mode::Break | Mode::LongBreak => "☕",
         };
 
-        // Format in minutes only (e.g. 25m, 5m, 1m)
         let mins = if self.time_left_secs == 0 {
             0
         } else {
@@ -117,42 +115,27 @@ impl cosmic::Application for AppModel {
         };
         let time_str = format!("{}m", mins);
 
-        let show_icon = self.config.show_icon || (!self.config.show_icon && !self.config.show_time);
-        let show_time = self.config.show_time;
-
         let badge_class = if self.status == TimerStatus::Running {
             theme::Container::Primary
         } else {
             theme::Container::Card
         };
 
-        let badge_container = if show_icon && show_time {
-            let row = widget::Row::new()
-                .spacing(5)
-                .align_y(Alignment::Center)
-                .push(widget::text(icon_str).size(13))
-                .push(widget::text(time_str).size(13));
-
-            widget::container(row)
-                .padding([2, 8])
-                .align_x(Alignment::Center)
-                .align_y(Alignment::Center)
-                .class(badge_class)
-        } else if show_icon {
-            // Icon only - centered
-            let icon_widget = widget::text(icon_str).size(14);
-
-            widget::container(icon_widget)
-                .padding([2, 7])
-                .align_x(Alignment::Center)
-                .align_y(Alignment::Center)
-                .class(badge_class)
-        } else {
-            // Time only - centered
+        let badge_container = if self.config.show_time_only {
+            // Strictly Time Only (e.g. 25m, 5m) - perfectly centered
             let time_widget = widget::text(time_str).size(13);
 
             widget::container(time_widget)
                 .padding([2, 8])
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .class(badge_class)
+        } else {
+            // Strictly Icon Only (🍅 for Work, ☕ for Break) - perfectly centered
+            let icon_widget = widget::text(icon_str).size(14);
+
+            widget::container(icon_widget)
+                .padding([2, 7])
                 .align_x(Alignment::Center)
                 .align_y(Alignment::Center)
                 .class(badge_class)
@@ -238,19 +221,13 @@ impl cosmic::Application for AppModel {
             .padding([8, 12]);
 
         // Panel Display Options Section
-        let show_icon_toggle = widget::settings::item(
-            fl!("show-icon"),
-            widget::toggler(self.config.show_icon).on_toggle(Message::ToggleShowIcon),
-        );
-
         let show_time_toggle = widget::settings::item(
-            fl!("show-time"),
-            widget::toggler(self.config.show_time).on_toggle(Message::ToggleShowTime),
+            fl!("show-time-mode"),
+            widget::toggler(self.config.show_time_only).on_toggle(Message::ToggleShowTimeOnly),
         );
 
         let display_section = widget::settings::section()
             .title(fl!("panel-display"))
-            .add(show_icon_toggle)
             .add(show_time_toggle);
 
         // Audio Section
@@ -388,14 +365,16 @@ impl cosmic::Application for AppModel {
             }
             Message::ToggleWhiteNoiseOnBreak(enabled) => {
                 self.config.white_noise_on_break = enabled;
+                if !enabled {
+                    self.audio.stop();
+                    self.test_sound_playing = false;
+                } else if self.mode != Mode::Work && self.status == TimerStatus::Running {
+                    self.audio.start(self.config.volume_percent);
+                }
                 self.save_config();
             }
-            Message::ToggleShowIcon(enabled) => {
-                self.config.show_icon = enabled;
-                self.save_config();
-            }
-            Message::ToggleShowTime(enabled) => {
-                self.config.show_time = enabled;
+            Message::ToggleShowTimeOnly(enabled) => {
+                self.config.show_time_only = enabled;
                 self.save_config();
             }
             Message::ToggleTestSound => {
@@ -426,7 +405,7 @@ impl cosmic::Application for AppModel {
                     popup_settings.positioner.size_limits = Limits::NONE
                         .max_width(360.0)
                         .min_width(300.0)
-                        .min_height(260.0)
+                        .min_height(240.0)
                         .max_height(650.0);
                     get_popup(popup_settings)
                 }

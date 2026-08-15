@@ -23,5 +23,4 @@ white-noise-loop = Bucle de ruido blanco
 test-sound = Probar Sonido
 volume = Volumen
 panel-display = Visualización en Barra
-show-icon = Mostrar icono (tomate / café)
-show-time = Mostrar tiempo en la barra
+show-time-mode = Mostrar tiempo (25m / 5m) en lugar del icono
